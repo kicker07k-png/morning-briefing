@@ -1,1 +1,22 @@
+name: Morning Briefing
 
+on:
+  schedule:
+    # Runs at 06:00 UTC (07:00 CET / 08:00 CEST) Monday-Friday
+    - cron: '0 6 * * 1-5'
+  workflow_dispatch: # Lets you tap a button to run it manually anytime
+
+jobs:
+  send-briefing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run briefing script
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python briefing.py
