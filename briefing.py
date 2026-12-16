@@ -108,19 +108,11 @@ def send_telegram(text):
       raise
 
 
-def should_run_now():
-  # Always allow manual "Run workflow" clicks regardless of the hour
-  if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
-    return True
-  berlin_now = datetime.now(ZoneInfo("Europe/Berlin"))
-  if berlin_now.hour in (5, 6):
-    return True
-  print(f"Skipping: Berlin time is {berlin_now.strftime('%H:%M')} (not 05:00 or 06:00).")
-  return False
-
-
 if __name__ == "__main__":
-  if should_run_now():
+  berlin_now = datetime.now(ZoneInfo("Europe/Berlin"))
+  if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and berlin_now.hour != 6:
+    print(f"Skipping: Berlin time is {berlin_now.strftime('%H:%M')} (not 06:00).")
+  else:
     raw_news = fetch_headlines()
     brief = summarize(raw_news)
     send_telegram(brief)
