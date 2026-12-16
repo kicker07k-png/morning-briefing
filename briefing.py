@@ -1,12 +1,13 @@
 import json
 import os
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
 FEEDS = [
     "https://feeds.bbci.co.uk/news/world/rss.xml",
     "https://feeds.bbci.co.uk/news/business/rss.xml",
-    "https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml",
+    "https://www.tagesschau.de/xml/rss2/",
 ]
 
 
@@ -14,19 +15,22 @@ def fetch_headlines():
   items = []
   for url in FEEDS:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-      root = ET.fromstring(resp.read())
-      for item in root.findall(".//item")[:8]:
-        title = item.findtext("title", "").strip()
-        desc = item.findtext("description", "").strip()[:200]
-        if title:
-          items.append(f"- {title}: {desc}")
+    try:
+      with urllib.request.urlopen(req, timeout=15) as resp:
+        root = ET.fromstring(resp.read())
+        for item in root.findall(".//item")[:8]:
+          title = item.findtext("title", "").strip()
+          desc = item.findtext("description", "").strip()[:200]
+          if title:
+            items.append(f"- {title}: {desc}")
+    except urllib.error.HTTPError as e:
+      print(f"Skipping feed {url} (HTTP {e.code})")
   return "\n".join(items)
 
 
 def summarize(headlines):
   api_key = os.environ["GEMINI_API_KEY"]
-  url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+  url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={api_key}"
   prompt = (
       "Create a concise morning briefing from these headlines.\n"
       "Format with two sections: POLITICS and ECONOMY.\n"
@@ -39,9 +43,13 @@ def summarize(headlines):
   req = urllib.request.Request(
       url, data=payload, headers={"Content-Type": "application/json"}
   )
-  with urllib.request.urlopen(req, timeout=30) as resp:
-    data = json.loads(resp.read().decode())
-  return data["candidates"][0]["content"]["parts"][0]["text"]
+  try:
+    with urllib.request.urlopen(req, timeout=30) as resp:
+      data = json.loads(resp.read().decode())
+    return data["candidates"][0]["content"]["parts"][0]["text"]
+  except urllib.error.HTTPError as e:
+    print("Gemini API error:", e.code, e.read().decode())
+    raise
 
 
 def send_telegram(text):
@@ -52,7 +60,11 @@ def send_telegram(text):
   req = urllib.request.Request(
       url, data=payload, headers={"Content-Type": "application/json"}
   )
-  urllib.request.urlopen(req, timeout=15)
+  try:
+    urllib.request.urlopen(req, timeout=15)
+  except urllib.error.HTTPError as e:
+    print("Telegram API error:", e.code, e.read().decode())
+    raise
 
 
 if __name__ == "__main__":
