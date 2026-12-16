@@ -2,9 +2,8 @@ name: Morning Briefing
 
 on:
   schedule:
-    # Runs at 06:00 UTC (07:00 CET / 08:00 CEST) Monday-Friday
     - cron: '0 6 * * 1-5'
-  workflow_dispatch: # Lets you tap a button to run it manually anytime
+  workflow_dispatch:
 
 jobs:
   send-briefing:
