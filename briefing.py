@@ -24,25 +24,31 @@ def fetch_headlines():
     try:
       with urllib.request.urlopen(req, timeout=15) as resp:
         root = ET.fromstring(resp.read())
-        for item in root.findall(".//item")[:8]:
+        for item in root.findall(".//item")[:10]:
           title = item.findtext("title", "").strip()
-          desc = item.findtext("description", "").strip()[:200]
+          desc = item.findtext("description", "").strip()[:300]
+          link = item.findtext("link", "").strip()
           if title:
-            items.append(f"- {title}: {desc}")
+            items.append(f"- Title: {title}\n  Summary: {desc}\n  URL: {link}")
     except urllib.error.HTTPError as e:
       print(f"Skipping feed {url} -> HTTP {e.code}")
   return "\n".join(items)
 
 
 def summarize(headlines):
-  api_key = os.environ["GEMINI_API_KEY"]
+  api_key = os.environ["GEMINI_API_KEY"].strip()
   prompt = (
-      "Create a concise morning briefing from these headlines.\n"
-      "Format with two sections: POLITICS and ECONOMY.\n"
-      "Max 4 bullet points per section. Focus on policy shifts, central banks,"
-      " inflation, markets, and major geopolitical moves. Skip fluff.\n"
-      "Keep total output under 1,500 characters in plain text.\n\n"
-      f"Headlines:\n{headlines}"
+      "Create a detailed morning briefing from the news items below.\n"
+      "Format with two clear sections: POLITICS and ECONOMY.\n"
+      "Include exactly 5 bullet points per section (10 total).\n"
+      "For each bullet point, write 2-3 informative sentences explaining what"
+      " happened, why it matters, and the key context or numbers, followed on"
+      " the next line by 'Source: <exact URL from the item>'.\n"
+      "Focus on policy shifts, central banks, inflation, markets, and major"
+      " geopolitical developments. Skip celebrity/opinion fluff.\n"
+      "Use clean plain text (no Markdown asterisks or brackets around URLs) and"
+      " keep total output under 3,500 characters.\n\n"
+      f"News items:\n{headlines}"
   )
   payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
 
@@ -69,21 +75,31 @@ def summarize(headlines):
 
 
 def send_telegram(text):
-  token = os.environ["TELEGRAM_BOT_TOKEN"]
-  chat_id = os.environ["TELEGRAM_CHAT_ID"]
+  token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+  chat_id = os.environ["TELEGRAM_CHAT_ID"].strip()
   url = f"https://api.telegram.org/bot{token}/sendMessage"
-  payload = json.dumps({"chat_id": chat_id, "text": text}).encode()
-  req = urllib.request.Request(
-      url, data=payload, headers={"Content-Type": "application/json"}
-  )
-  try:
-    urllib.request.urlopen(req, timeout=15)
-  except urllib.error.HTTPError as e:
-    print(f"Telegram error on {url} -> HTTP {e.code}: {e.read().decode()}")
-    raise
 
+  # Split cleanly at line breaks if output ever exceeds Telegram's 4096-char cap
+  chunks = []
+  current = ""
+  for line in text.splitlines(keepends=True):
+    if len(current) + len(line) > 3900:
+      chunks.append(current)
+      current = line
+    else:
+      current += line
+  if current:
+    chunks.append(current)
 
-if __name__ == "__main__":
-  raw_news = fetch_headlines()
-  brief = summarize(raw_news)
-  send_telegram(brief)
+  for chunk in chunks:
+    payload = json.dumps({
+        "chat_id": chat_id,
+        "text": chunk,
+        "link_preview_options": {"is_disabled": True},
+    }).encode()
+    req = urllib.request.Request(
+        url, data=payload, headers={"Content-Type": "application/json"}
+    )
+    try:
+      urllib.request.urlopen(req, timeout=15)
+    except urllib.error.
