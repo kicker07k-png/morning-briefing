@@ -12,8 +12,8 @@ FEEDS = [
 ]
 
 MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
 ]
 
 
@@ -30,7 +30,7 @@ def fetch_headlines():
           if title:
             items.append(f"- {title}: {desc}")
     except urllib.error.HTTPError as e:
-      print(f"Skipping feed {url} (HTTP {e.code})")
+      print(f"Skipping feed {url} -> HTTP {e.code}")
   return "\n".join(items)
 
 
@@ -58,12 +58,14 @@ def summarize(headlines):
         return data["candidates"][0]["content"]["parts"][0]["text"]
       except urllib.error.HTTPError as e:
         body = e.read().decode()
-        print(f"{model} attempt {attempt + 1} failed: HTTP {e.code} - {body}")
+        print(f"{model} attempt {attempt + 1} -> HTTP {e.code}: {body}")
         if e.code in (429, 500, 503):
           time.sleep(5 * (attempt + 1))
           continue
+        if e.code == 404:
+          break
         raise
-  raise RuntimeError("All Gemini models temporarily unavailable.")
+  raise RuntimeError("No supported Gemini model succeeded.")
 
 
 def send_telegram(text):
@@ -77,7 +79,7 @@ def send_telegram(text):
   try:
     urllib.request.urlopen(req, timeout=15)
   except urllib.error.HTTPError as e:
-    print("Telegram API error:", e.code, e.read().decode())
+    print(f"Telegram error on {url} -> HTTP {e.code}: {e.read().decode()}")
     raise
 
 
