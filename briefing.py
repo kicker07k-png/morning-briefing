@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -8,6 +9,11 @@ FEEDS = [
     "https://feeds.bbci.co.uk/news/world/rss.xml",
     "https://feeds.bbci.co.uk/news/business/rss.xml",
     "https://www.tagesschau.de/xml/rss2/",
+]
+
+MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
 ]
 
 
@@ -30,7 +36,6 @@ def fetch_headlines():
 
 def summarize(headlines):
   api_key = os.environ["GEMINI_API_KEY"]
-  url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={api_key}"
   prompt = (
       "Create a concise morning briefing from these headlines.\n"
       "Format with two sections: POLITICS and ECONOMY.\n"
@@ -40,16 +45,25 @@ def summarize(headlines):
       f"Headlines:\n{headlines}"
   )
   payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
-  req = urllib.request.Request(
-      url, data=payload, headers={"Content-Type": "application/json"}
-  )
-  try:
-    with urllib.request.urlopen(req, timeout=30) as resp:
-      data = json.loads(resp.read().decode())
-    return data["candidates"][0]["content"]["parts"][0]["text"]
-  except urllib.error.HTTPError as e:
-    print("Gemini API error:", e.code, e.read().decode())
-    raise
+
+  for model in MODELS:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    for attempt in range(3):
+      req = urllib.request.Request(
+          url, data=payload, headers={"Content-Type": "application/json"}
+      )
+      try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+          data = json.loads(resp.read().decode())
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+      except urllib.error.HTTPError as e:
+        body = e.read().decode()
+        print(f"{model} attempt {attempt + 1} failed: HTTP {e.code} - {body}")
+        if e.code in (429, 500, 503):
+          time.sleep(5 * (attempt + 1))
+          continue
+        raise
+  raise RuntimeError("All Gemini models temporarily unavailable.")
 
 
 def send_telegram(text):
